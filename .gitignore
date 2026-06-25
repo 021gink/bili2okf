@@ -1,0 +1,22 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+okf_bundle/
+*.okf
+
+# Session 和 Cookies（个人认证信息，绝不提交）
+session.json
+cookies/
+*.cookies
+*.cookie
+session/
+*.session
+
+# 环境变量
+.env
+.env.*
+*.env
+
+# 用户数据（运行时生成）
+~/.bili2okf/

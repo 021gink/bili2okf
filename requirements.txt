@@ -1,0 +1,21 @@
+# bili2okf 依赖
+# pip install -r requirements.txt  # 核心依赖
+
+# === 核心依赖 ===
+PyYAML>=6.0
+bilibili-api-python>=17.0
+
+# === 可选 ASR 依赖（无 CC 字幕时自动触发）===
+# ASR 模型: SenseVoiceSmall（字节跳动开源，支持多语言，含英文）
+# 系统需求: ffmpeg (apt install ffmpeg / brew install ffmpeg)
+# 模型下载: 首次自动从 modelscope/HF 下载，HF 不通设 HF_ENDPOINT=https://hf-mirror.com
+# 安装: pip install -r requirements.txt && pip install -r requirements-asr.txt
+funasr>=1.1
+pydub>=0.25
+yt-dlp>=2024.0
+
+# === 可选聚类依赖（>1000 评论主题分桶预处理）===
+# bertopic 会带入: sentence-transformers / umap-learn / hdbscan / scikit-learn / torch (~800MB)
+# 安装: pip install -r requirements.txt && pip install -r requirements-cluster.txt
+bertopic>=0.16
+jieba>=0.42
