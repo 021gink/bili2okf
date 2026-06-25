@@ -19,7 +19,7 @@
 
 ```bash
 # 1. 克隆仓库
-git clone <repo-url>
+git clone https://github.com/021gink/bili2okf.git
 cd bili2okf
 
 # 2. 创建虚拟环境（推荐）
