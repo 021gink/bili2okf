@@ -16,14 +16,14 @@ BERTopic 核心已抽到通用模块 `bili2okf/topics.py`（支持评论 / 视�
   这种图谱边——那仍需 LLM 在每桶内做观点图谱提炼(见 references/discussion-distill.md
   Step 2-3)。即 BERTopic 负责规模、LLM 负责关系,互补不替代。
 
-依赖(可选,装在 venv,不污染系统 Python,避开 PEP 668)——见 requirements-cluster.txt:
+依赖(可选,装在 venv,不污染系统 Python,避开 PEP 668)——见 requirements.txt:
     python3 -m venv bili2okf/.venv
-    bili2okf/.venv/bin/pip install -r bili2okf/requirements-cluster.txt
+    bili2okf/.venv/bin/pip install -r bili2okf/requirements.txt
     # 拖入 torch / sentence-transformers / umap-learn / hdbscan / scikit-learn / jieba / bertopic
 
 用法(在 bili2okf 父目录):
-    bili2okf/.venv/bin/python bili2okf/scripts/cluster_comments.py okf_bundle/comments/BVxxxx.md
-    bili2okf/.venv/bin/python bili2okf/scripts/cluster_comments.py okf_bundle/comments/BVxxxx.md \\
+    bili2okf/.venv/bin/python bili2okf/tools/cluster_comments.py okf_bundle/comments/BVxxxx.md
+    bili2okf/.venv/bin/python bili2okf/tools/cluster_comments.py okf_bundle/comments/BVxxxx.md \\
         --out okf_bundle/topics --min-topic-size 3
 """
 from __future__ import annotations
@@ -34,7 +34,7 @@ import sys
 import time
 from pathlib import Path
 
-# 脚本直接运行时 sys.path[0] 是 scripts/,而非 bili2okf 包父目录——补上以便导入包内 topics 模块。
+# 脚本直接运行时 sys.path[0] 是 tools/,而非 bili2okf 包父目录——补上以便导入包内 topics 模块。
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from bili2okf import topics  # 通用 BERTopic 模块(cluster / buckets)
@@ -211,7 +211,7 @@ def main() -> None:
     if result is None:
         sys.exit(
             "[error] 聚类失败(缺依赖或 docs 为空)。装依赖见上方 [topics] 提示或 "
-            "requirements-cluster.txt;少量评论可直接交 LLM 聚类。"
+            "requirements.txt;少量评论可直接交 LLM 聚类。"
         )
 
     md = render_topics_md(bvid, comments, result)

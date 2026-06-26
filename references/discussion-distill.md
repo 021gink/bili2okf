@@ -27,27 +27,12 @@
 
 ## 聚类策略
 
-**默认：LLM 语义聚类**（本 prompt Step 2–3）。理由：评论分类的核心是理解语义关系——
-尤其是"反驳""补充"这种**图谱边**，向量聚类（embedding+HDBSCAN）做不出；且零依赖。
-单视频评论量（几十到几百，至多上千）在 Claude context 内可全读。
+**默认且唯一默认：LLM 语义聚类**（本 prompt Step 2–3）。理由：评论分类的核心是理解语义关系——尤其是"反驳""补充"这种**图谱边**，向量聚类（embedding+HDBSCAN）做不出；且零依赖。单视频评论量（几十到几百，至多上千）在 Claude context 内可全读。
 
-**大评论量（>1000，超出 context）可选预处理**：用 **BERTopic**（`MaartenGr/BERTopic`）做主题聚类——它封装了 SentenceBERT embedding → UMAP → HDBSCAN → c-TF-IDF 流水线，自带 LLM 表示层生成主题标签。学术依据：arXiv:2509.19365（2025）在 Twitter 短文本上验证「BERTopic 生成主题 + LLM 归约」混合方法**优于 BERTopic 内置归约**，且比端到端 LLM 主题建模便宜得多。
-
-**关键边界**：BERTopic 只做「按主题分桶」的规模化预处理；分桶后**仍需 LLM 在每桶内做观点图谱**（主张/反驳/补充的图谱边）——向量聚类只算语义相似度，做不出「反驳」这种关系。即 BERTopic 负责规模、LLM 负责关系，互补不替代。
-
-详见 [`references/research/comment-opinion-mining-survey.md`](../references/research/comment-opinion-mining-survey.md)（github-gem-seeker 复用决策：BERTopic 集成 / 混合方法借鉴 / 观点图谱自建）。
-
-**实现**：[`scripts/cluster_comments.py`](../scripts/cluster_comments.py) 已落地这个可选预处理（venv 装 `bertopic`+`jieba`，见 `requirements-cluster.txt`）。用法：
-
-```bash
-python3 -m venv bili2okf/.venv
-bili2okf/.venv/bin/pip install -r bili2okf/requirements-cluster.txt   # 拖入 torch 等重依赖
-# huggingface 直连不通 → 用国内镜像（hf-mirror 或 modelscope）下 SentenceBERT 模型：
-HF_ENDPOINT=https://hf-mirror.com bili2okf/.venv/bin/python bili2okf/scripts/cluster_comments.py \
-    okf_bundle/comments/BVxxxx.md --min-topic-size 3
-```
-
-脚本输出主题分桶到 `topics/{bvid}.md`——把它当本 prompt Step 2–3 的**预处理分桶**：每桶内仍由 LLM 做观点图谱（主张/反驳/补充）。短文本（B站评论）会让 BERTopic 产出碎片/重叠主题（arXiv:2509.19365 已知软肋），这正是「分桶后仍需 LLM 做主题归约 + 观点图谱」的实证理由。
+> **大评论量（>1000，超出 context）可选 BERTopic 预分桶**：`tools/cluster_comments.py`（BERTopic：embedding+UMAP+HDBSCAN+c-TF-IDF，核心模块化于 `bili2okf/topics.py`）做主题分桶预处理，再由 LLM 在每桶内做观点图谱。
+> 边界：BERTopic 只算语义相似度，做不出「反驳」关系——分桶后仍需 LLM 归约 + 观点图谱（arXiv:2509.19365 短文本实证：BERTopic 分桶 + LLM 归约 优于内置归约）。
+> venv 装 `requirements.txt`（拖入 torch 等）；huggingface 直连不通用 `HF_ENDPOINT=https://hf-mirror.com` 或 modelscope 镜像。
+> 详见 [`references/research/comment-opinion-mining-survey.md`](../references/research/comment-opinion-mining-survey.md)（复用决策：BERTopic 集成 / 混合方法 / 观点图谱自建）。
 
 ## 内部过程（静默，绝不输出这些步骤）
 

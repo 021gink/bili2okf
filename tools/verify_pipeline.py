@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """bili2okf 端到端验证:检查每一步可正常运行。
 
-用法(在 bili2okf 父目录运行,与 `python -m bili2okf` 一致):
-  python3 bili2okf/scripts/verify_pipeline.py [BV号] [--max-pages N] [--no-network]
+用法(在 bili2okf 父目录运行,须用 venv python——与 `bili2okf/.venv/bin/python -m bili2okf` 一致):
+  bili2okf/.venv/bin/python bili2okf/tools/verify_pipeline.py [BV号] [--max-pages N] [--no-network]
 
 默认测 BV1uYLJ6jEvx(已知无 CC 字幕 + 702 评论,正好验证"无字幕→跳过"分支)。
 每步独立报告 PASS/FAIL/SKIP,失败不中断(继续看哪些步坏)。
@@ -104,7 +104,7 @@ def main() -> int:
         from bili2okf import auth
         cred = auth.get_credential()
         report("session.json", "PASS" if cred else "FAIL",
-               "登录态有效" if cred else "无效/不存在(需 python3 -m bili2okf --login)")
+               "登录态有效" if cred else "无效/不存在(需 bili2okf/.venv/bin/python -m bili2okf --login)")
     except Exception as e:
         report("session.json", "FAIL", str(e)[:80])
 
@@ -192,15 +192,22 @@ def main() -> int:
 
     # ===== Step 7: 产出结构 =====
     print("\n[Step 7] 产出结构")
-    for sub_dir, must in (("videos", True), ("transcripts", bool(sub_raw)),
-                          ("content", True), ("comments", True), ("insights", True)):
+    # content/insights 由会话提炼后写入（采集层不预生成空壳），故 must=False
+    specs = [
+        ("videos", True, ""),
+        ("transcripts", bool(sub_raw), "无字幕,预期不生成"),
+        ("comments", True, ""),
+        ("content", False, "由会话提炼后写入,采集层不预生成"),
+        ("insights", False, "由会话提炼后写入,采集层不预生成"),
+    ]
+    for sub_dir, must, skip_reason in specs:
         p = out / sub_dir / f"{bvid}.md"
         if p.exists():
             report(f"{sub_dir}/{bvid}.md", "PASS", "存在")
         elif must:
             report(f"{sub_dir}/{bvid}.md", "FAIL", "缺失(应生成)")
         else:
-            report(f"{sub_dir}/{bvid}.md", "SKIP", "无字幕,预期不生成")
+            report(f"{sub_dir}/{bvid}.md", "SKIP", skip_reason)
 
     # ===== Step 7b: OKF 合规(每个 Concept 有非空 type) =====
     print("\n[Step 7b] OKF 合规(type 非空,§9 硬要求)")

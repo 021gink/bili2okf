@@ -9,7 +9,7 @@
                       --custom-proxy 换 IP / solve-captcha 解滑块（DrissionPage 做不到）。
 
 用法（worktree root，即 bili2okf 父目录）：
-  python3 bili2okf/scripts/collect.py BV1YhzMB6EMQ [out_dir] [--force] [--no-fallback]
+  bili2okf/.venv/bin/python bili2okf/tools/collect.py BV1YhzMB6EMQ [out_dir] [--force] [--no-fallback]
 
 验证状态（2026-06-23）：browser-act chrome 模式实测过 412（reply code=0/20 条/总 4186），
 主/fallback 桥接逻辑就绪。完整全量采集受 IP 累积风控制约：风控低时主方法直出，

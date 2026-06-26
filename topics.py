@@ -1,7 +1,7 @@
 """主题提取模块(BERTopic):把任意文本集合按语义聚成主题桶。
 
-模块化自 scripts/cluster_comments.py 的 BERTopic 核心支持:
-  - 评论主题(scripts/cluster_comments.py 调用——评论观点分桶预处理)
+模块化自 tools/cluster_comments.py 的 BERTopic 核心支持:
+  - 评论主题(tools/cluster_comments.py 调用——评论观点分桶预处理)
   - 视频内容主题(未来:多个 content-distill 结果做主题归纳)
   - 多视频主题(未来:跨视频主题挖掘)
 
@@ -61,7 +61,7 @@ def cluster(
     except ImportError as e:
         print(
             f"[topics] 缺聚类依赖:{e}\n"
-            "  pip install bertopic jieba(或 requirements-cluster.txt)",
+            "  pip install bertopic jieba(或 requirements.txt)",
             file=sys.stderr,
         )
         return None

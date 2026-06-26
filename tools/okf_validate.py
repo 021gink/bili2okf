@@ -2,8 +2,8 @@
 """OKF Bundle 验证器:检查 bundle 目录合规性(每个 Concept 有非空 type,OKF §9 硬要求)。
 
 用法:
-  python3 bili2okf/scripts/okf_validate.py okf_bundle/        # 验证
-  python3 bili2okf/scripts/okf_validate.py okf_bundle/ --strict
+  bili2okf/.venv/bin/python bili2okf/tools/okf_validate.py okf_bundle/        # 验证（用 venv python，含 yaml）
+  bili2okf/.venv/bin/python bili2okf/tools/okf_validate.py okf_bundle/ --strict
 
 替代此前 SKILL.md / README 引用但仓库中不存在的 okf_validate.py(L5 文档修复)。
 与 render 内部的 OKFDocument.validate() 互补:那个在写入时校验单个 Concept,

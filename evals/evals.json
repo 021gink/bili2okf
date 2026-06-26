@@ -1,19 +1,19 @@
 {
   "skill_name": "bili2okf",
-  "_doc": "bili2okf 测试用例(skill-creator 规范)。覆盖三大核心场景:完整知识萃取 / 无字幕 ASR 补字幕 / 评论去噪保金子。输出多为定性(知识文档质量、观点提炼质量),以人工评审为主;bundle 结构合规性可由 scripts/okf_validate.py 客观校验。",
+  "_doc": "bili2okf 测试用例(skill-creator 规范)。覆盖三大核心场景:完整知识萃取 / 无字幕 ASR 补字幕 / 评论去噪保金子。输出多为定性(知识文档质量、观点提炼质量),以人工评审为主;bundle 结构合规性可由 tools/okf_validate.py 客观校验。",
   "evals": [
     {
       "id": 1,
       "name": "完整知识萃取（双层提炼，字幕来源不限 CC/ASR）",
       "prompt": "把这个 B站 视频整理成一份知识文档:https://www.bilibili.com/video/BV1uYLJ6jEvx 。我要它的元数据、视频主要内容的压缩、评论区里有价值的讨论观点,做成一个像 wiki 一样可检索的知识库条目。",
-      "expected_output": "OKF bundle 含 videos / transcripts(或 ASR 补)/ content / comments / insights 五类 Concept,全部 type 非空(过 okf_validate)。content 是视频内容结构化知识文档(一句话定性 + 核心论点带时间戳 + 实体清单 + 适用边界,每个论点有字幕原文 blockquote)。insights 是评论观点提炼(赞数≠价值,丢弃高赞噪声,保留低赞金子,分歧显式)。两者互补:content=创作者主张,insights=受众反应。",
+      "expected_output": "采集层产出 videos / transcripts(或 ASR 补)/ comments 三类原料 Concept(全 type 非空,过 okf_validate);content / insights 不由采集层预生成,而由调用模型读 references/content-distill.md(从字幕提炼视频内容:一句话定性+核心论点带时间戳+实体清单+适用边界,每论点字幕原文 blockquote)与 discussion-distill.md(评论观点提炼:赞数≠价值,丢弃高赞噪声保留低赞金子,分歧显式)后写入。前者机器校验(结构合规),后者人工评审(提炼质量);两者互补:content=创作者主张,insights=受众反应。",
       "files": []
     },
     {
       "id": 2,
       "name": "无字幕视频自动 ASR 补字幕",
       "prompt": "帮我分析这个 B站 视频到底讲了什么:BV1YhzMB6EMQ 。它好像没有字幕,你帮我搞定内容提炼。",
-      "expected_output": "采集层检测到无 CC 字幕 → 自动下载音频 + FunASR 转写(fsmn-vad + paraformer-zh + ct-punc)生成带时间轴 transcript → content-distill 从 ASR 字幕提炼视频内容知识文档。不因无字幕而失败、跳过、或仅凭简介硬凑。ASR 在 .venv(torch 已有,funasr 需装),ffmpeg 提取音频。",
+      "expected_output": "采集层检测到无 CC 字幕 → 自动下载音频 + FunASR 转写(fsmn-vad + SenseVoiceSmall + ct-punc)生成带时间轴 transcript → content-distill 从 ASR 字幕提炼视频内容知识文档。不因无字幕而失败、跳过、或仅凭简介硬凑。ASR 在 .venv(torch 已有,funasr 需装),ffmpeg 提取音频。",
       "files": []
     },
     {

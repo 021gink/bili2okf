@@ -40,7 +40,7 @@
 
 ### Step 2 — 调 search.py（确定性，不脑补）
 
-对每个词调 `python3 -m bili2okf search "<词>" --top 10`（综合排序）。
+对每个词调 `bili2okf/.venv/bin/python -m bili2okf search "<词>" --top 10`（综合排序）。
 若需求偏"最新进展"，加 `--order pubdate`；偏"高讨论"，综合排序 + 看评论数。
 
 收集所有候选，**按 bvid 去重**（同视频多词命中只算一条，但记下命中次数——多词命中是契合度的客观信号）。

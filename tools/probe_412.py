@@ -14,7 +14,7 @@
   1. 浏览器访问 https://www.bilibili.com/video/BV1YhzMB6EMQ，滚到评论区（让 412.js 解挑战）
   2. F12 → Network → 任一 api.bilibili.com/...reply... 请求 → Request Headers → cookie: 复制整行值
   3. 粘贴到 ~/.bili2okf/browser_cookie.txt（一行），或 export BILI_BROWSER_COOKIE='...'
-  4. python3 bili2okf/scripts/probe_412.py BV1YhzMB6EMQ [页数, 默认 8]
+  4. bili2okf/.venv/bin/python bili2okf/tools/probe_412.py BV1YhzMB6EMQ [页数, 默认 8]
 """
 from __future__ import annotations
 

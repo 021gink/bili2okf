@@ -1,10 +1,13 @@
 """bili2okf CLI —— 把 B站 视频内容（元数据 / 字幕 / 全量评论）蒸馏为 OKF Bundle。
 
-用法（在 bili2okf 父目录运行；WSL 用 python3，Windows 用 python）：
-  python3 -m bili2okf --login                 # 首次：扫码登录（终端二维码，自动获取 SESSDATA）
-  python3 -m bili2okf BV1xxxxxx               # 采集（元数据+字幕+全量评论，复用已登录 session）
-  python3 -m bili2okf BV1xxxxxx --out dir/    # 指定输出目录
-  # 评论采集全量后，用 references/discussion-distill.md 提炼有价值观点 → insights/{bvid}.md
+用法（在 bili2okf 父目录运行，须用 .venv 的 python——ASR 的 funasr/yt-dlp 装在 venv，
+     系统 python3 跑到 ASR 会报 No module named 'funasr'）：
+  bili2okf/.venv/bin/python -m bili2okf --login       # 首次：扫码登录（终端二维码，自动获取 SESSDATA）
+  bili2okf/.venv/bin/python -m bili2okf BV1xxxxxx     # 采集（元数据+字幕+全量评论，复用已登录 session）
+  bili2okf/.venv/bin/python -m bili2okf BV1xxxxxx --out dir/        # 指定输出目录
+  bili2okf/.venv/bin/python -m bili2okf BV1xxxxxx --only comments            # 只采评论（字幕/评论解耦）
+  bili2okf/.venv/bin/python -m bili2okf BV1xxxxxx --only meta,transcript     # 只采元数据+字幕（跳过评论与 ASR）
+  # 采集后，由调用模型读 references/{content,discussion}-distill.md 提炼 → content/insights/{bvid}.md
 """
 
 from __future__ import annotations
@@ -23,6 +26,12 @@ from bilibili_api.search import OrderVideo
 
 async def collect(args: argparse.Namespace) -> int:
     bvid = args.bvid.strip()
+    only = set(args.only.split(",")) if args.only else None
+
+    def want(seg: str) -> bool:
+        return only is None or seg in only
+
+    # --- meta 段：始终跑（免登录；aid/subtitle_list 为后续段前置）---
     print(f"▶ 采集视频元数据 {bvid} ...")
     try:
         meta = fetch_video_meta(bvid)
@@ -31,67 +40,81 @@ async def collect(args: argparse.Namespace) -> int:
         return 2
     print(f"  ✓ {meta['title']}  (UP: {meta.get('owner_name')})")
 
-    sub_url = next(
-        (s["subtitle_url"] for s in meta["subtitle_list"] if s["subtitle_url"]), None
-    )
+    # --- transcript 段（CC 字幕下载 + ASR）；--only 未含 transcript 则整段跳过（含 ASR）---
     sub_raw = None
-    if sub_url:
-        print("▶ 下载字幕 ...")
-        sub_raw = fetch_subtitle(sub_url)
-        if sub_raw and "error" in sub_raw:
-            print(f"  ⚠ 字幕下载失败: {sub_raw['error']}")
-            sub_raw = None
-        elif sub_raw:
-            print(f"  ✓ 字幕 {len(sub_raw['segments'])} 段")
+    if want("transcript"):
+        sub_url = next(
+            (s["subtitle_url"] for s in meta["subtitle_list"] if s["subtitle_url"]), None
+        )
+        if sub_url:
+            print("▶ 下载字幕 ...")
+            sub_raw = fetch_subtitle(sub_url)
+            if sub_raw and "error" in sub_raw:
+                print(f"  ⚠ 字幕下载失败: {sub_raw['error']}")
+                sub_raw = None
+            elif sub_raw:
+                print(f"  ✓ 字幕 {len(sub_raw['segments'])} 段")
+        else:
+            print("  · 视频无公开 CC 字幕（稍后尝试 ASR 补字幕）")
     else:
-        print("  · 视频无公开 CC 字幕（稍后尝试 ASR 补字幕）")
+        print("· 跳过 transcript（--only 未含 transcript；ASR 一并跳过）")
 
-    cred = auth.get_credential()
-    if cred is None:
+    # cred：ASR 与 comments 共用；仅在需要某段时获取（--only meta 不取）
+    cred = auth.get_credential() if (want("transcript") or want("comments")) else None
+    if cred is None and want("comments"):
         print(
-            "\n✗ 未登录，无法采集评论。请先运行：python3 -m bili2okf --login",
+            "\n✗ 未登录，无法采集评论。请先运行：bili2okf/.venv/bin/python -m bili2okf --login",
             file=sys.stderr,
         )
         return 3
 
-    if sub_raw is None and not args.no_asr:
-        print("▶ 无 CC 字幕，尝试 ASR 补字幕（FunASR；首次下模型 + CPU 转写，可能数分钟）...")
-        try:
-            from . import asr
-            sub_raw = asr.transcribe(bvid, cred)
-        except Exception as e:  # noqa: BLE001
-            print(f"  ⚠ ASR 失败: {e}")
-            sub_raw = None
-        if sub_raw:
-            print(f"  ✓ ASR 字幕 {len(sub_raw['segments'])} 段")
+    # ASR：仅 transcript 段、无 CC 字幕、未 --no-asr 时跑
+    if want("transcript") and sub_raw is None and not args.no_asr:
+        if cred is None:
+            print("  ⚠ 未登录，ASR 跳过（取音频需登录态）；如需 ASR：bili2okf/.venv/bin/python -m bili2okf --login")
         else:
-            print("  · ASR 不可用（未装 funasr/yt-dlp，或音频下载失败）→ transcript/content 将标无字幕")
+            print("▶ 无 CC 字幕，尝试 ASR 补字幕（FunASR；首次下模型 + CPU 转写，可能数分钟）...")
+            try:
+                from . import asr
+                sub_raw = asr.transcribe(bvid, cred)
+            except Exception as e:  # noqa: BLE001
+                print(f"  ⚠ ASR 失败: {e}")
+                sub_raw = None
+            if sub_raw:
+                print(f"  ✓ ASR 字幕 {len(sub_raw['segments'])} 段")
+            else:
+                print("  · ASR 不可用（未装 funasr/yt-dlp，或音频下载失败）→ transcript 将缺失")
 
-    print("▶ 采集评论（全量，登录态）...")
-    c_raw = await fetch_comments(meta["aid"], cred)
-    if c_raw["fetched"]:
-        partial = c_raw.get("total") and len(c_raw["comments"]) < c_raw["total"]
-        if c_raw.get("mode") == "paged" and partial:
-            print(
-                f"  ⚠ 采集 {len(c_raw['comments'])} 条 / 共 {c_raw['total']:,}"
-                f"（{c_raw['pages']} 页，paged 模式，老端点深页限制）"
-            )
+    # --- comments 段（--only 未含 comments 则跳过，且不要求登录）---
+    c_raw = None
+    if want("comments"):
+        print("▶ 采集评论（全量，登录态）...")
+        c_raw = await fetch_comments(meta["aid"], cred)
+        if c_raw["fetched"]:
+            partial = c_raw.get("total") and len(c_raw["comments"]) < c_raw["total"]
+            if c_raw.get("mode") == "paged" and partial:
+                print(
+                    f"  ⚠ 采集 {len(c_raw['comments'])} 条 / 共 {c_raw['total']:,}"
+                    f"（{c_raw['pages']} 页，paged 模式，老端点深页限制）"
+                )
+            else:
+                print(
+                    f"  ✓ 采集 {len(c_raw['comments'])} 条 / 共 {c_raw['total']:,}"
+                    f"（{c_raw['pages']} 页，{c_raw.get('mode', 'lazy')}）"
+                )
         else:
+            print(f"  · 评论采集失败: {c_raw['error']}")
             print(
-                f"  ✓ 采集 {len(c_raw['comments'])} 条 / 共 {c_raw['total']:,}"
-                f"（{c_raw['pages']} 页，{c_raw.get('mode', 'lazy')}）"
+                "    若提示未登录/风控，SESSDATA 可能已过期，请重新运行："
+                "bili2okf/.venv/bin/python -m bili2okf --login"
             )
     else:
-        print(f"  · 评论采集失败: {c_raw['error']}")
-        print(
-            "    若提示未登录/风控，SESSDATA 可能已过期，请重新运行："
-            "python3 -m bili2okf --login"
-        )
+        print("· 跳过 comments（--only 未含 comments）")
 
     distilled = {
         "video": distill_video(meta),
         "subtitle": distill_subtitle(sub_raw),
-        "comments": distill_comments(c_raw),
+        "comments": distill_comments(c_raw) if c_raw is not None else None,
     }
     print(f"▶ 渲染 OKF Bundle → {args.out}/ ...")
     bundle = render_bundle(distilled, args.out)
@@ -99,9 +122,11 @@ async def collect(args: argparse.Namespace) -> int:
     print(f"   视频: {bundle}/videos/{bvid}.md")
     if distilled["subtitle"]:
         print(f"   字幕: {bundle}/transcripts/{bvid}.md")
-    print(f"   视频内容(待提炼): {bundle}/content/{bvid}.md")
-    print(f"   评论原料: {bundle}/comments/{bvid}.md")
-    print(f"   讨论洞察(待提炼): {bundle}/insights/{bvid}.md")
+    if distilled["comments"]:
+        print(f"   评论原料: {bundle}/comments/{bvid}.md")
+    print("   ⚠ 下一步（会话内提炼，采集层不预生成 content/insights）:")
+    print(f"     · 读 references/content-distill.md → 写 content/{bvid}.md（视频内容·创作者主张）")
+    print(f"     · 读 references/discussion-distill.md → 写 insights/{bvid}.md（评论观点·受众反应）")
     return 0
 
 
@@ -144,7 +169,7 @@ def _print_candidates(result: dict, top_n: int) -> int:
         print(f"{i:>2} {c['bvid']:<13} {title:<40} {c['author'][:12]:<14} "
               f"{c['play']:>9,} {c['like']:>7,} {_fmt_duration(c['duration_seconds']):>7} "
               f"{(c['pubdate_iso'] or '—')[:10]}")
-    print(f"\n  选中后走萃取: python3 -m bili2okf {cands[0]['bvid']}")
+    print(f"\n  选中后走萃取: bili2okf/.venv/bin/python -m bili2okf {cands[0]['bvid']}")
     print("  重排选最契合: 让 Claude 读 references/search-distill.md 做两阶段（生词→重排）")
     return 0
 
@@ -194,6 +219,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--no-asr", action="store_true",
         help="禁用 ASR 补字幕（无 CC 字幕时不再下载音频转写，transcript 缺失）",
+    )
+    p.add_argument(
+        "--only",
+        default=None,
+        help="只采集指定段（逗号分隔: meta/transcript/comments）；默认全量。"
+             "例: --only comments 只采评论（不需字幕/ASR）；--only meta,transcript 不采评论",
     )
     p.add_argument("--version", action="version", version=f"bili2okf {__version__}")
     args = p.parse_args(raw)

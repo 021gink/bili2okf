@@ -57,7 +57,7 @@
 
 **核心结论**：`discussion-distill.md` 的「默认 LLM 语义聚类 + 大数据量算法预处理可选」策略与学术前沿一致。
 
-**实施状态（2026-06-23，已落地）**：`scripts/cluster_comments.py` 已实现 BERTopic 主题分桶预处理（venv 装 `requirements-cluster.txt`：bertopic 0.17.4 + sentence-transformers 5.6.0 + torch 2.12 + umap-learn + hdbscan + jieba）。真实验证：BV1uYLJ6jEvx 253 条评论 → **24 主题 + 44 噪声**（exit 0，embedding `paraphrase-multilingual-MiniLM-L12-v2` + UMAP + HDBSCAN + c-TF-IDF）。短文本产出碎片/重叠主题（本调研 §2 已述软肋）——印证「分桶后仍需 LLM 做主题归约 + 观点图谱」。huggingface 直连不通，用 hf-mirror（`HF_ENDPOINT`）或 modelscope 镜像下模型。边界不变：BERTopic 负责规模、LLM 负责关系，互补不替代。
+**实施状态（2026-06-23，已落地）**：`tools/cluster_comments.py` 已实现 BERTopic 主题分桶预处理（venv 装 `requirements.txt`：bertopic 0.17.4 + sentence-transformers 5.6.0 + torch 2.12 + umap-learn + hdbscan + jieba）。真实验证：BV1uYLJ6jEvx 253 条评论 → **24 主题 + 44 噪声**（exit 0，embedding `paraphrase-multilingual-MiniLM-L12-v2` + UMAP + HDBSCAN + c-TF-IDF）。短文本产出碎片/重叠主题（本调研 §2 已述软肋）——印证「分桶后仍需 LLM 做主题归约 + 观点图谱」。huggingface 直连不通，用 hf-mirror（`HF_ENDPOINT`）或 modelscope 镜像下模型。边界不变：BERTopic 负责规模、LLM 负责关系，互补不替代。
 
 ---
 

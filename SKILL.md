@@ -17,15 +17,15 @@ description: 把 B站（bilibili）视频蒸馏为 OKF (Open Knowledge Format) �
 
 ## 前置（一次性）
 
-> ⚠️ **运行目录**：`python -m bili2okf` 必须在 **bili2okf 的父目录**执行（让 Python 把 bili2okf 识别为包）。在 bili2okf 目录内运行会报 `No module named bili2okf`。WSL 用 `python3`，Windows 用 `python`。
+> ⚠️ **运行目录与 Python**：在 **bili2okf 的父目录**执行，且**必须用 `.venv/bin/python`**——ASR 的 funasr/yt-dlp 装在 venv，用系统 `python3` 跑到 ASR 阶段会报 `No module named 'funasr'`。在 bili2okf 目录内运行则报 `No module named bili2okf`。
 
 ```bash
-# 1. 装依赖（PyYAML + bilibili-api-python）—— 在 bili2okf 父目录执行
-pip install -r bili2okf/requirements.txt
-# PEP 668 环境（Ubuntu/WSL 系统 Python）加 --user --break-system-packages，或用 venv
+# 1. 创建 .venv 并装依赖（在 bili2okf 父目录执行）—— ASR/聚类是重依赖（funasr/torch ~800MB / bertopic），必须装 venv，不能系统 python
+python3 -m venv bili2okf/.venv
+bili2okf/.venv/bin/pip install -r bili2okf/requirements.txt   # PyYAML/bilibili-api + funasr/bertopic 全装进 venv
 
 # 2. 首次登录（终端打印二维码，用 B站 APP 扫一次码；自动获取 SESSDATA 并持久化到 ~/.bili2okf/session.json）
-python3 -m bili2okf --login
+bili2okf/.venv/bin/python -m bili2okf --login
 ```
 
 登录是**自动获取**的：终端 ASCII 二维码 → 用户 B站 APP 扫码 → 自动拿到 SESSDATA（零硬编码，不要求用户手动从浏览器复制 cookie）。SESSDATA 半年有效，持久化后下次直接复用，过期再扫一次。
@@ -33,18 +33,20 @@ python3 -m bili2okf --login
 ## 用法
 
 ```bash
-# 在 bili2okf 父目录运行（WSL: python3 / Windows: python）
-python3 -m bili2okf BV1xxxxxx                              # 采集（复用已登录 session，全量评论）→ okf_bundle/
-python3 -m bili2okf BV1xxxxxx --out my_notes/             # 指定输出目录（默认 okf_bundle/）
-python3 -m bili2okf BV1xxxxxx --no-asr                    # 无 CC 字幕时不走 ASR（默认自动 ASR 补字幕，需 requirements-asr.txt）
-python3 -m bili2okf search "LLM agent 架构" --top 5      # 按模糊需求搜视频（确定性，免登录，结果不进 Bundle）
-python3 -m bili2okf search "AI 教程" --order pubdate      # 最新排序（totalrank 综合 / click 播放 / pubdate 最新 / scores / stow 收藏 / dm 弹幕）
+# 在 bili2okf 父目录运行，用 .venv 的 python（系统 python3 找不到 funasr/yt-dlp → ASR 失败）
+bili2okf/.venv/bin/python -m bili2okf BV1xxxxxx                       # 采集（全量评论 + 无CC字幕自动 ASR）→ okf_bundle/
+bili2okf/.venv/bin/python -m bili2okf BV1xxxxxx --out my_notes/       # 指定输出目录（默认 okf_bundle/）
+bili2okf/.venv/bin/python -m bili2okf BV1xxxxxx --no-asr             # 无 CC 字幕时不走 ASR（默认自动 ASR，需 venv 里的 funasr）
+bili2okf/.venv/bin/python -m bili2okf BV1xxxxxx --only comments      # 只采评论（字幕/评论解耦：跳过字幕与 ASR）
+bili2okf/.venv/bin/python -m bili2okf BV1xxxxxx --only meta,transcript  # 只采元数据+字幕（跳过评论，不要求登录）
+bili2okf/.venv/bin/python -m bili2okf search "LLM agent 架构" --top 5  # 模糊需求搜视频（确定性，免登录，结果不进 Bundle）
+bili2okf/.venv/bin/python -m bili2okf search "AI 教程" --order pubdate  # 最新排序（totalrank/click/pubdate/scores/stow/dm）
 # 模糊需求编排：search 召回候选 → references/search-distill.md 重排选最契合 → bili2okf <bvid> 采集 → content/discussion-distill 提炼
 # 采集后：① 读 transcripts/{bvid}.md + videos/{bvid}.md → 用 references/content-distill.md 提炼视频内容 → content/{bvid}.md
 #         ② 读 comments/{bvid}.md + videos/{bvid}.md → 用 references/discussion-distill.md 提炼评论观点 → insights/{bvid}.md
 ```
 
-Claude 会话里，确保 cwd 是 bili2okf 的父目录（本仓库即仓库根）再执行 `python3 -m bili2okf <BV>`。
+Claude 会话里，确保 cwd 是 bili2okf 的父目录（本仓库即仓库根），用 `bili2okf/.venv/bin/python -m bili2okf <BV>` 启动——**勿用系统 python3**，否则无 CC 字幕时 ASR 报 `No module named 'funasr'`。
 
 ## 产出（OKF Bundle）
 
@@ -53,16 +55,16 @@ okf_bundle/
 ├── index.md              # 自动生成（okf_version: "0.1"）
 ├── videos/{bvid}.md      # type: Bilibili Video（元数据/互动数据/简介）
 ├── transcripts/{bvid}.md # type: Transcript（字幕全文带时间轴；视频有 CC 字幕时，无字幕待 ASR）
-├── content/{bvid}.md     # type: Video Content（视频内容知识文档，Claude 用 content-distill 从字幕提炼）
 ├── comments/{bvid}.md    # type: Comment Digest（全量评论原料，赞数≠价值，待提炼）
-├── insights/{bvid}.md    # type: Discussion Insights（评论观点，Claude 用 discussion-distill 提炼）
+├── content/{bvid}.md     # ⚠ 采集层不生成——由 Claude 读 references/content-distill.md 从字幕提炼后写入
+├── insights/{bvid}.md    # ⚠ 采集层不生成——由 Claude 读 references/discussion-distill.md 提炼评论观点后写入
 └── log.md                # 采集历史
 ```
 
-每个 Concept 符合 OKF v0.1（YAML frontmatter + 非空 `type`）。用验证器确认（脚本在 `scripts/`，非仓库根）：
+每个 Concept 符合 OKF v0.1（YAML frontmatter + 非空 `type`）。用验证器确认（脚本在 `tools/`，非仓库根）：
 
 ```bash
-python3 bili2okf/scripts/okf_validate.py okf_bundle/ --strict   # → ✅ conformant (OKF v0.1): 全部 Concept 合规
+bili2okf/.venv/bin/python bili2okf/tools/okf_validate.py okf_bundle/ --strict   # → ✅ conformant (OKF v0.1): 全部 Concept 合规
 ```
 
 ## 价值提炼闭环（采集后由 Claude 会话加工，两层互补）
@@ -83,9 +85,9 @@ bili2okf 只做**确定性蒸馏**（全量评论去重去空、字幕时间轴�
 用 `references/discussion-distill.md`：
 
 - **核心铁律——赞数 ≠ 价值**：高赞"已三连求分享"是噪声（丢弃），低赞详细技术反驳是金子（保留）。只按信息密度判断。
-- **语义聚类（默认）**：LLM 理解语义关系（反驳/补充/追问）做图谱聚类 + 主题分组，零依赖，能让分歧显式（`[A] 主张 X → [B] 用 Y 反驳`）。
-- **算法聚类（可选，评论 >1000）**：`scripts/cluster_comments.py`（BERTopic：embedding+UMAP+HDBSCAN+c-TF-IDF）做主题分桶预处理，再由 LLM 做观点图谱（向量聚类做不出「反驳」关系）。**BERTopic 核心已模块化为 `bili2okf/topics.py`（通用，支持评论 / 视频内容 / 多视频等任意文本集合的主题提取）**，`cluster_comments.py` 是评论特有入口（解析评论表格 + 带 `[uname]` 渲染 + CLI）。arXiv:2509.19365 验证此混合方法在短文本最优（见 `references/discussion-distill.md` 聚类策略 + `references/research/comment-opinion-mining-survey.md`）。**已实现（venv 可选）**：装 `requirements-cluster.txt`（拖入 torch 等）；BV1uYLJ6jEvx 253 条实测 → 24 主题+44 噪声（短文本会出碎片主题，印证仍需 LLM 归约+观点图谱）。huggingface 直连不通时用 `HF_ENDPOINT=https://hf-mirror.com` 或 modelscope 镜像；**模型已缓存后设 `HF_HUB_OFFLINE=1` 复用缓存**（并绕过 huggingface_hub/httpx `Cannot send a request, as the client has been closed` 报错）。
-- **流程**：读 `comments/{bvid}.md` 原料 + `videos/{bvid}.md` 上下文 → 4 步提炼（理解视频 → 观点图谱 → 主题聚类 → 中文穴居人压缩）→ 填 `insights/{bvid}.md`。
+- **语义聚类（默认，零依赖）**：LLM 理解语义关系（反驳/补充/追问）做图谱聚类 + 主题分组，能让分歧显式（`[A] 主张 X → [B] 用 Y 反驳`）。
+- **算法聚类（可选，评论 >1000 超出 context 时）**：`tools/cluster_comments.py`（BERTopic 主题分桶，核心在 `bili2okf/topics.py`）做预处理，再由 LLM 做观点图谱——向量聚类做不出「反驳」关系，分桶后仍需 LLM 归约。详见 `references/discussion-distill.md` 聚类策略。
+- **流程**：读 `comments/{bvid}.md` 原料 + `videos/{bvid}.md` 上下文 → 4 步提炼（理解视频 → 观点图谱 → 主题聚类 → 中文穴居人压缩）→ 写 `insights/{bvid}.md`。
 
 典型闭环：`bili2okf 采集 → content-distill 提炼视频内容 → discussion-distill 提炼评论观点 → 双 Concept 沉淀`。
 
@@ -95,7 +97,7 @@ bili2okf 只做**确定性蒸馏**（全量评论去重去空、字幕时间轴�
 |:---|:---:|:---|
 | 视频元数据（标题/简介/封面/互动数据） | ✅ | `view` 接口 |
 | 字幕（CC 字幕全文） | ✅ | 仅当视频有公开 CC 字幕；无字幕/版权锁定视频跳过 |
-| **ASR 补字幕（无 CC 字幕时）** | ✅ 可选依赖 | `bili2okf/asr.py`：yt-dlp 取音频 + FunASR 转写（fsmn-vad + paraformer-zh + ct-punc）生成带时间轴 transcript（与 CC 字幕下游等价，自动触发），再走 content-distill。装 `requirements-asr.txt`（funasr/pydub/yt-dlp + 系统 ffmpeg）；`--no-asr` 可禁用。参考本地 `视频字幕.py` |
+| **ASR 补字幕（无 CC 字幕时）** | ✅ 可选依赖 | `bili2okf/asr.py`：yt-dlp 取音频 + FunASR 转写（fsmn-vad + SenseVoiceSmall + ct-punc）生成带时间轴 transcript（与 CC 字幕下游等价，自动触发），再走 content-distill。依赖装在 `.venv`（funasr/pydub/yt-dlp，见 requirements.txt）+ 系统 ffmpeg，须用 `.venv/bin/python` 启动才生效；`--no-asr` 可禁用。参考本地 `视频字幕.py` |
 | **视频搜索（模糊需求找视频）** | ✅ | `bili2okf search.py`：bilibili-api.search 免登录召回候选（综合/播放/最新排序），空 bvid 已过滤；结果不进 Bundle，配合 `references/search-distill.md` 重排选最契合 |
 | 全量评论 | ⚠️ 需登录 | 扫码登录后（`--login`）采全量；不登录只采免认证的首页样本 |
 
@@ -115,4 +117,4 @@ bili2okf 只做**确定性蒸馏**（全量评论去重去空、字幕时间轴�
 
 ## 测试（`evals/evals.json`）
 
-三大核心场景，覆盖双层提炼 + ASR + 去噪：(1) 有字幕视频完整知识萃取（content+insights 双 Concept）(2) 无字幕视频自动 ASR 补字幕 (3) 评论去噪保金子（赞数≠价值）。bundle 结构合规性由 `scripts/okf_validate.py` 客观校验，知识文档质量以人工评审为主。
+三大核心场景，覆盖双层提炼 + ASR + 去噪：(1) 有字幕视频完整知识萃取（content+insights 双 Concept）(2) 无字幕视频自动 ASR 补字幕 (3) 评论去噪保金子（赞数≠价值）。bundle 结构合规性由 `tools/okf_validate.py` 客观校验，知识文档质量以人工评审为主。
